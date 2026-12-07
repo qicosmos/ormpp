@@ -621,6 +621,14 @@ bool disconnect();
 template<typename T, typename... Args>
 bool create_datatable(Args&&... args);
 
+//删除数据表（DROP TABLE IF EXISTS）
+template <typename T>
+bool drop_table();
+
+//清空数据表（MySQL/PostgreSQL 为 TRUNCATE TABLE，SQLite 为 DELETE FROM）
+template <typename T>
+bool truncate_table();
+
 //插入单条数据
 template<typename T, typename... Args>
 int insert(const T& t, Args&&... args);
@@ -1264,6 +1272,8 @@ ormpp 自动将 C++ 类型映射为对应数据库的 SQL 类型：
 | `std::string_view` | TEXT | text | TEXT |
 | `std::array<char, N>` | VARCHAR(N) | varchar(N) | VARCHAR(N) |
 | `blob` (std::vector<char>) | BLOB | bytea | BLOB |
+| `ormpp::long_blob` | LONGBLOB | bytea | BLOB |
+| `ormpp::long_text` | LONGTEXT | text | TEXT |
 | `ormpp::date` | DATE | date | TEXT |
 | `ormpp::time` | TIME | time | TEXT |
 | `ormpp::datetime` | DATETIME | timestamp | TEXT |
@@ -1271,6 +1281,28 @@ ormpp 自动将 C++ 类型映射为对应数据库的 SQL 类型：
 | `ormpp::decimal<P, S>` | DECIMAL(P,S) | numeric(P,S) | DECIMAL(P,S) |
 | `enum` / `enum class` | INTEGER | integer | INTEGER |
 | `std::optional<T>` | 同 T 类型 | 同 T 类型 | 同 T 类型 |
+
+`std::string` 映射的 `TEXT` 和 `blob` 映射的 `BLOB` 在 MySQL 中最多保存 64KB；更大的
+数据使用 `ormpp::long_text` / `ormpp::long_blob`，它们在 MySQL 中建出 `LONGTEXT` /
+`LONGBLOB` 列。`long_text` 与日期类包装类型一样通过公开的 `value`（`std::string`）读写；
+`long_blob` 派生自 `std::vector<char>`，可直接使用 vector 的接口。
+
+```cpp
+struct article {
+  int id;
+  ormpp::long_text content;
+  ormpp::long_blob attachment;
+};
+REGISTER_AUTO_KEY(article, id)
+
+article a{0, ormpp::long_text(std::string(1'000'000, 'x')), ormpp::long_blob()};
+a.attachment.assign(...);
+db.insert(a);
+```
+
+注意：PostgreSQL 参数以文本格式传输 bytea，二进制数据（如含 `\0` 的内容）不保证逐字节
+回读；异步 MySQL 驱动通过 `0x...` 十六进制字面量写入 blob，载荷会翻倍，需要服务器
+`max_allowed_packet` 足够大。
 
 ### 日期、时间和定点数类型
 

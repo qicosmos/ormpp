@@ -87,6 +87,30 @@ class postgresql {
     return PQresultStatus(res_) == PGRES_COMMAND_OK;
   }
 
+  template <typename T>
+  bool drop_table() {
+    std::string sql = "DROP TABLE IF EXISTS ";
+    sql.append(get_short_struct_name<T>());
+#ifdef ORMPP_ENABLE_LOG
+    std::cout << sql << std::endl;
+#endif
+    res_ = PQexec(con_, sql.data());
+    auto guard = guard_statment(res_);
+    return PQresultStatus(res_) == PGRES_COMMAND_OK;
+  }
+
+  template <typename T>
+  bool truncate_table() {
+    std::string sql = "TRUNCATE TABLE ";
+    sql.append(get_short_struct_name<T>());
+#ifdef ORMPP_ENABLE_LOG
+    std::cout << sql << std::endl;
+#endif
+    res_ = PQexec(con_, sql.data());
+    auto guard = guard_statment(res_);
+    return PQresultStatus(res_) == PGRES_COMMAND_OK;
+  }
+
   template <typename T, typename... Args>
   int insert(const T &t, Args &&...args) {
     return insert_impl(OptType::insert, t, std::forward<Args>(args)...);
@@ -787,7 +811,7 @@ class postgresql {
       std::copy(value, value + sizeof(U), std::back_inserter(temp));
       param_values.push_back(std::move(temp));
     }
-    else if constexpr (std::is_same_v<blob, U>) {
+    else if constexpr (is_blob_type_v<U>) {
       std::vector<char> temp = {};
       std::copy(value.data(), value.data() + value.size(),
                 std::back_inserter(temp));
@@ -851,7 +875,7 @@ class postgresql {
       auto p = PQgetvalue(res_, row, i);
       memcpy(value, p, sizeof(U));
     }
-    else if constexpr (std::is_same_v<blob, U>) {
+    else if constexpr (is_blob_type_v<U>) {
       auto p = PQgetvalue(res_, row, i);
       value = blob(p, p + PQgetlength(res_, row, i));
     }

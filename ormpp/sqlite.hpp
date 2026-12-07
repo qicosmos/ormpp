@@ -121,6 +121,38 @@ class sqlite {
     return true;
   }
 
+  template <typename T>
+  bool drop_table() {
+    reset_error();
+    std::string sql = "DROP TABLE IF EXISTS ";
+    sql.append(get_short_struct_name<T>());
+#ifdef ORMPP_ENABLE_LOG
+    std::cout << sql << std::endl;
+#endif
+    if (sqlite3_exec(handle_, sql.data(), nullptr, nullptr, nullptr) !=
+        SQLITE_OK) {
+      set_last_error(sqlite3_errmsg(handle_));
+      return false;
+    }
+    return true;
+  }
+
+  template <typename T>
+  bool truncate_table() {
+    reset_error();
+    std::string sql = "DELETE FROM ";
+    sql.append(get_short_struct_name<T>());
+#ifdef ORMPP_ENABLE_LOG
+    std::cout << sql << std::endl;
+#endif
+    if (sqlite3_exec(handle_, sql.data(), nullptr, nullptr, nullptr) !=
+        SQLITE_OK) {
+      set_last_error(sqlite3_errmsg(handle_));
+      return false;
+    }
+    return true;
+  }
+
   template <typename T, typename... Args>
   int insert(const T &t, Args &&...args) {
     return insert_impl(OptType::insert, t, std::forward<Args>(args)...);
@@ -679,7 +711,7 @@ class sqlite {
       return SQLITE_OK ==
              sqlite3_bind_text(stmt_, i, value, strlen(value), nullptr);
     }
-    else if constexpr (std::is_same_v<blob, U>) {
+    else if constexpr (is_blob_type_v<U>) {
       return SQLITE_OK == sqlite3_bind_blob(stmt_, i, value.data(),
                                             static_cast<size_t>(value.size()),
                                             nullptr);
@@ -777,7 +809,7 @@ class sqlite {
     else if constexpr (iguana::c_array_v<U>) {
       memcpy(value, sqlite3_column_text(stmt_, i), sizeof(U));
     }
-    else if constexpr (std::is_same_v<blob, U>) {
+    else if constexpr (is_blob_type_v<U>) {
       auto p = (const char *)sqlite3_column_blob(stmt_, i);
       value = blob(p, p + sqlite3_column_bytes(stmt_, i));
     }
