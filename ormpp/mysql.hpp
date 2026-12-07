@@ -555,7 +555,7 @@ class mysql {
       unsigned long buffer_size = 256;
       enum_field_types buffer_type = MYSQL_TYPE_STRING;
 
-      MYSQL_FIELD *field =
+      MYSQL_FIELD* field =
           mysql_fetch_field_direct(meta_, mysql_column_index(i));
       if (field) {
         if (field->type == MYSQL_TYPE_MEDIUM_BLOB ||

@@ -28,8 +28,8 @@ struct long_blob : blob {
   using blob::blob;
 
   long_blob() = default;
-  long_blob(const blob &b) : blob(b) {}
-  long_blob(blob &&b) : blob(std::move(b)) {}
+  long_blob(const blob& b) : blob(b) {}
+  long_blob(blob&& b) : blob(std::move(b)) {}
 };
 
 struct date {
@@ -47,10 +47,10 @@ struct long_text {
   std::string value;
 
   long_text() = default;
-  long_text(const char *v) : value(v) {}
+  long_text(const char* v) : value(v) {}
   long_text(std::string v) : value(std::move(v)) {}
 
-  const char *data() const noexcept { return value.data(); }
+  const char* data() const noexcept { return value.data(); }
   std::size_t size() const noexcept { return value.size(); }
 };
 
