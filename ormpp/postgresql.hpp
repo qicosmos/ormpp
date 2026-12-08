@@ -9,6 +9,7 @@
 
 #include <climits>
 #include <deque>
+#include <memory>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -874,15 +875,17 @@ class postgresql {
     }
     else if constexpr (is_blob_type_v<U>) {
       std::size_t len = 0;
-      unsigned char* unescaped = PQunescapeBytea(
-          reinterpret_cast<const unsigned char*>(PQgetvalue(res_, row, i)),
-          &len);
-      if (unescaped == nullptr) {
+      std::unique_ptr<unsigned char, decltype(&PQfreemem)> unescaped(
+          PQunescapeBytea(
+              reinterpret_cast<const unsigned char*>(PQgetvalue(res_, row, i)),
+              &len),
+          &PQfreemem);
+      if (!unescaped) {
+        set_last_error("failed to decode bytea value");
         value = {};
       }
       else {
-        value.assign(unescaped, unescaped + len);
-        PQfreemem(unescaped);
+        value.assign(unescaped.get(), unescaped.get() + len);
       }
     }
 #ifdef ORMPP_WITH_CSTRING
