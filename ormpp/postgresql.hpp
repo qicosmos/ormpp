@@ -829,7 +829,7 @@ class postgresql {
   }
 
   template <typename T>
-  void assign(T &&value, int row, int i) {
+  void assign(T&& value, int row, int i) {
     if (PQgetisnull(res_, row, i) == 1) {
       value = {};
       return;
