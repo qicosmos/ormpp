@@ -11,6 +11,7 @@
 #include <deque>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -882,11 +883,9 @@ class postgresql {
           &PQfreemem);
       if (!unescaped) {
         set_last_error("failed to decode bytea value");
-        value = {};
+        throw std::runtime_error("failed to decode bytea value");
       }
-      else {
-        value.assign(unescaped.get(), unescaped.get() + len);
-      }
+      value.assign(unescaped.get(), unescaped.get() + len);
     }
 #ifdef ORMPP_WITH_CSTRING
     else if constexpr (std::is_same_v<CString, U>) {
