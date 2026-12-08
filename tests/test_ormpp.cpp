@@ -650,10 +650,10 @@ TEST_CASE("postgresql long text and long blob fields") {
 }
 
 template <typename DB>
-void check_db_lob_optional_round_trip(DB &database) {
-  CHECK(database.drop_table<db_lob_optional_entity>());
-  REQUIRE(
-      database.create_datatable<db_lob_optional_entity>(ormpp_auto_key{"id"}));
+void check_db_lob_optional_round_trip(DB& database) {
+  CHECK(database.template drop_table<db_lob_optional_entity>());
+  REQUIRE(database.template create_datatable<db_lob_optional_entity>(
+      ormpp_auto_key{"id"}));
 
   ormpp::long_blob payload;
   payload.assign({'\0', '\x01', '\xff', 'x'});
@@ -661,7 +661,7 @@ void check_db_lob_optional_round_trip(DB &database) {
                                                std::nullopt}) == 1);
   CHECK(database.insert(db_lob_optional_entity{0, std::nullopt, payload}) == 1);
 
-  auto rows = database.query_s<db_lob_optional_entity>(
+  auto rows = database.template query_s<db_lob_optional_entity>(
       "select id,note,payload from db_lob_optional_entity order by id;");
   REQUIRE(rows.size() == 2);
   REQUIRE(rows[0].note.has_value());
@@ -673,7 +673,7 @@ void check_db_lob_optional_round_trip(DB &database) {
   CHECK(std::memcmp(rows[1].payload->data(), payload.data(), payload.size()) ==
         0);
 
-  CHECK(database.drop_table<db_lob_optional_entity>());
+  CHECK(database.template drop_table<db_lob_optional_entity>());
 }
 
 TEST_CASE("optional long text and long blob null round trip") {
