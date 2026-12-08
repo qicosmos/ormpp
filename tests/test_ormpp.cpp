@@ -136,6 +136,13 @@ struct db_lob_type_entity {
 };
 REGISTER_AUTO_KEY(db_lob_type_entity, id)
 
+struct db_lob_optional_entity {
+  int id;
+  std::optional<ormpp::long_text> note;
+  std::optional<ormpp::long_blob> payload;
+};
+REGISTER_AUTO_KEY(db_lob_optional_entity, id)
+
 static_assert(!std::is_aggregate_v<ormpp::long_blob>,
               "long_blob must not be an aggregate");
 static_assert(!iguana::ylt_refletable_v<ormpp::long_blob>,
@@ -611,17 +618,22 @@ TEST_CASE("postgresql long text and long blob fields") {
     ormpp::long_text text_value;
     text_value.value.assign(70000, 'B');
     ormpp::long_blob blob_value;
-    blob_value.resize(70000, 'x');
+    blob_value.resize(70000);
+    for (size_t i = 0; i < blob_value.size(); ++i) {
+      blob_value[i] = static_cast<char>(i % 256);
+    }
 
     CHECK(postgres.insert(db_lob_type_entity{0, text_value, blob_value}) == 1);
 
-    // bytea params travel in text format, so only assert ASCII text
     auto rows = postgres.query_s<db_lob_type_entity>(
-        "select id,long_text_col,convert_from(long_blob_col,'utf8') from "
-        "db_lob_type_entity where id=$1;",
+        "select id,long_text_col,long_blob_col from db_lob_type_entity where "
+        "id=$1;",
         1);
     REQUIRE(rows.size() == 1);
     CHECK(rows.front().long_text_col.value == text_value.value);
+    REQUIRE(rows.front().long_blob_col.size() == blob_value.size());
+    CHECK(std::memcmp(rows.front().long_blob_col.data(), blob_value.data(),
+                      blob_value.size()) == 0);
 
     CHECK(postgres.truncate_table<db_lob_type_entity>());
     CHECK(postgres
@@ -633,6 +645,51 @@ TEST_CASE("postgresql long text and long blob fields") {
     CHECK(postgres.drop_table<db_lob_type_entity>());
     CHECK_FALSE(postgres.truncate_table<db_lob_type_entity>());
     CHECK(!postgres.get_last_error().empty());
+  }
+#endif
+}
+
+template <typename DB>
+void check_db_lob_optional_round_trip(DB &database) {
+  CHECK(database.drop_table<db_lob_optional_entity>());
+  REQUIRE(
+      database.create_datatable<db_lob_optional_entity>(ormpp_auto_key{"id"}));
+
+  ormpp::long_blob payload;
+  payload.assign({'\0', '\x01', '\xff', 'x'});
+  CHECK(database.insert(db_lob_optional_entity{0, ormpp::long_text{"note"},
+                                               std::nullopt}) == 1);
+  CHECK(database.insert(db_lob_optional_entity{0, std::nullopt, payload}) == 1);
+
+  auto rows = database.query_s<db_lob_optional_entity>(
+      "select id,note,payload from db_lob_optional_entity order by id;");
+  REQUIRE(rows.size() == 2);
+  REQUIRE(rows[0].note.has_value());
+  CHECK(rows[0].note->value == "note");
+  CHECK(!rows[0].payload.has_value());
+  CHECK(!rows[1].note.has_value());
+  REQUIRE(rows[1].payload.has_value());
+  REQUIRE(rows[1].payload->size() == payload.size());
+  CHECK(std::memcmp(rows[1].payload->data(), payload.data(), payload.size()) ==
+        0);
+
+  CHECK(database.drop_table<db_lob_optional_entity>());
+}
+
+TEST_CASE("optional long text and long blob null round trip") {
+  dbng<sqlite> sqlite;
+  REQUIRE(sqlite.connect(":memory:"));
+  check_db_lob_optional_round_trip(sqlite);
+#ifdef ORMPP_ENABLE_MYSQL
+  dbng<mysql> mysql;
+  if (mysql.connect(ip, username, password, db)) {
+    check_db_lob_optional_round_trip(mysql);
+  }
+#endif
+#ifdef ORMPP_ENABLE_PG
+  dbng<postgresql> postgres;
+  if (postgres.connect(ip, username, password, db, 5)) {
+    check_db_lob_optional_round_trip(postgres);
   }
 #endif
 }
@@ -2784,10 +2841,11 @@ TEST_CASE("blob") {
     image img{1};
     img.bin.assign(data, data + size);
     CHECK(postgres.insert(img) == 1);
-    auto vec = postgres.query_s<image>(
-        "select id,convert_from(bin,'utf8') from image where id=$1;", 1);
+    auto vec =
+        postgres.query_s<image>("select id,bin from image where id=$1;", 1);
     CHECK(vec.size() == 1);
-    // CHECK(vec.front().bin.size() == size);
+    REQUIRE(vec.front().bin.size() == size);
+    CHECK(std::memcmp(vec.front().bin.data(), data, size) == 0);
   }
 #endif
   dbng<sqlite> sqlite;
@@ -2853,20 +2911,20 @@ TEST_CASE("blob tuple") {
     img_ex.time = "2023-03-29 13:55:00";
     CHECK(postgres.insert(img_ex) == 1);
     auto vec1 = postgres.query_s<image_ex>(
-        "select id,convert_from(bin,'utf8'),time from image_ex where id=$1;",
-        1);
+        "select id,bin,time from image_ex where id=$1;", 1);
     CHECK(vec1.size() == 1);
-    // CHECK(vec1.front().bin.size() == size);
+    REQUIRE(vec1.front().bin.size() == size);
+    CHECK(std::memcmp(vec1.front().bin.data(), data, size) == 0);
     using image_t = std::tuple<image, std::string>;
     auto vec2 = postgres.query_s<image_t>(
-        "select id,convert_from(bin,'utf8'),time from image_ex where id=$1;",
-        1);
+        "select id,bin,time from image_ex where id=$1;", 1);
     CHECK(vec2.size() == 1);
     auto &img = std::get<0>(vec2.front());
     auto &time = std::get<1>(vec2.front());
     CHECK(img.id == 1);
     CHECK(time == img_ex.time);
-    // CHECK(img.bin.size() == size);
+    REQUIRE(img.bin.size() == size);
+    CHECK(std::memcmp(img.bin.data(), data, size) == 0);
   }
 #endif
   dbng<sqlite> sqlite;

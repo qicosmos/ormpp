@@ -1300,8 +1300,8 @@ a.attachment.assign(...);
 db.insert(a);
 ```
 
-注意：PostgreSQL 参数以文本格式传输 bytea，二进制数据（如含 `\0` 的内容）不保证逐字节
-回读；异步 MySQL 驱动通过 `0x...` 十六进制字面量写入 blob，载荷会翻倍，需要服务器
+注意：PostgreSQL 的 bytea 参数以十六进制文本写入、读回时解码，二进制数据可逐字节往返；
+异步 MySQL 驱动通过 `0x...` 十六进制字面量写入 blob，载荷会翻倍，需要服务器
 `max_allowed_packet` 足够大。
 
 ### 日期、时间和定点数类型

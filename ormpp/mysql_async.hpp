@@ -1236,26 +1236,16 @@ class mysql_async {
 
   template <typename T>
   awaitable<bool> drop_table() {
-    try {
-      std::string sql = "DROP TABLE IF EXISTS ";
-      sql.append(get_short_struct_name<T>());
-      co_return co_await execute(sql);
-    } catch (const std::exception& e) {
-      set_last_error(e.what());
-      co_return false;
-    }
+    std::string sql = "DROP TABLE IF EXISTS ";
+    sql.append(get_short_struct_name<T>());
+    co_return co_await execute(sql);
   }
 
   template <typename T>
   awaitable<bool> truncate_table() {
-    try {
-      std::string sql = "TRUNCATE TABLE ";
-      sql.append(get_short_struct_name<T>());
-      co_return co_await execute(sql);
-    } catch (const std::exception& e) {
-      set_last_error(e.what());
-      co_return false;
-    }
+    std::string sql = "TRUNCATE TABLE ";
+    sql.append(get_short_struct_name<T>());
+    co_return co_await execute(sql);
   }
 
   template <typename T, typename... Args>

@@ -89,26 +89,14 @@ class postgresql {
 
   template <typename T>
   bool drop_table() {
-    std::string sql = "DROP TABLE IF EXISTS ";
-    sql.append(get_short_struct_name<T>());
-#ifdef ORMPP_ENABLE_LOG
-    std::cout << sql << std::endl;
-#endif
-    res_ = PQexec(con_, sql.data());
-    auto guard = guard_statment(res_);
-    return PQresultStatus(res_) == PGRES_COMMAND_OK;
+    return execute(std::string("DROP TABLE IF EXISTS ")
+                       .append(get_short_struct_name<T>()));
   }
 
   template <typename T>
   bool truncate_table() {
-    std::string sql = "TRUNCATE TABLE ";
-    sql.append(get_short_struct_name<T>());
-#ifdef ORMPP_ENABLE_LOG
-    std::cout << sql << std::endl;
-#endif
-    res_ = PQexec(con_, sql.data());
-    auto guard = guard_statment(res_);
-    return PQresultStatus(res_) == PGRES_COMMAND_OK;
+    return execute(
+        std::string("TRUNCATE TABLE ").append(get_short_struct_name<T>()));
   }
 
   template <typename T, typename... Args>
@@ -812,9 +800,18 @@ class postgresql {
       param_values.push_back(std::move(temp));
     }
     else if constexpr (is_blob_type_v<U>) {
-      std::vector<char> temp = {};
-      std::copy(value.data(), value.data() + value.size(),
-                std::back_inserter(temp));
+      // bytea params travel in text format; hex input keeps them binary safe
+      constexpr char hex_digits[] = "0123456789abcdef";
+      std::vector<char> temp;
+      temp.reserve(value.size() * 2 + 3);
+      temp.push_back('\\');
+      temp.push_back('x');
+      for (char ch : value) {
+        auto byte = static_cast<unsigned char>(ch);
+        temp.push_back(hex_digits[byte >> 4]);
+        temp.push_back(hex_digits[byte & 0x0f]);
+      }
+      temp.push_back('\0');
       param_values.push_back(std::move(temp));
     }
 #ifdef ORMPP_WITH_CSTRING
@@ -876,8 +873,17 @@ class postgresql {
       memcpy(value, p, sizeof(U));
     }
     else if constexpr (is_blob_type_v<U>) {
-      auto p = PQgetvalue(res_, row, i);
-      value = blob(p, p + PQgetlength(res_, row, i));
+      std::size_t len = 0;
+      unsigned char* unescaped = PQunescapeBytea(
+          reinterpret_cast<const unsigned char*>(PQgetvalue(res_, row, i)),
+          &len);
+      if (unescaped == nullptr) {
+        value = {};
+      }
+      else {
+        value.assign(unescaped, unescaped + len);
+        PQfreemem(unescaped);
+      }
     }
 #ifdef ORMPP_WITH_CSTRING
     else if constexpr (std::is_same_v<CString, U>) {

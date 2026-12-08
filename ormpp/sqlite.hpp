@@ -123,34 +123,14 @@ class sqlite {
 
   template <typename T>
   bool drop_table() {
-    reset_error();
-    std::string sql = "DROP TABLE IF EXISTS ";
-    sql.append(get_short_struct_name<T>());
-#ifdef ORMPP_ENABLE_LOG
-    std::cout << sql << std::endl;
-#endif
-    if (sqlite3_exec(handle_, sql.data(), nullptr, nullptr, nullptr) !=
-        SQLITE_OK) {
-      set_last_error(sqlite3_errmsg(handle_));
-      return false;
-    }
-    return true;
+    return execute(std::string("DROP TABLE IF EXISTS ")
+                       .append(get_short_struct_name<T>()));
   }
 
   template <typename T>
   bool truncate_table() {
-    reset_error();
-    std::string sql = "DELETE FROM ";
-    sql.append(get_short_struct_name<T>());
-#ifdef ORMPP_ENABLE_LOG
-    std::cout << sql << std::endl;
-#endif
-    if (sqlite3_exec(handle_, sql.data(), nullptr, nullptr, nullptr) !=
-        SQLITE_OK) {
-      set_last_error(sqlite3_errmsg(handle_));
-      return false;
-    }
-    return true;
+    return execute(
+        std::string("DELETE FROM ").append(get_short_struct_name<T>()));
   }
 
   template <typename T, typename... Args>

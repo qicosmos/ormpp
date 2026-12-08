@@ -119,32 +119,14 @@ class mysql {
 
   template <typename T>
   bool drop_table() {
-    reset_error();
-    std::string sql = "DROP TABLE IF EXISTS ";
-    sql.append(get_short_struct_name<T>());
-#ifdef ORMPP_ENABLE_LOG
-    std::cout << sql << std::endl;
-#endif
-    if (mysql_query(con_, sql.data())) {
-      set_last_error(mysql_error(con_));
-      return false;
-    }
-    return true;
+    return execute(std::string("DROP TABLE IF EXISTS ")
+                       .append(get_short_struct_name<T>()));
   }
 
   template <typename T>
   bool truncate_table() {
-    reset_error();
-    std::string sql = "TRUNCATE TABLE ";
-    sql.append(get_short_struct_name<T>());
-#ifdef ORMPP_ENABLE_LOG
-    std::cout << sql << std::endl;
-#endif
-    if (mysql_query(con_, sql.data())) {
-      set_last_error(mysql_error(con_));
-      return false;
-    }
-    return true;
+    return execute(
+        std::string("TRUNCATE TABLE ").append(get_short_struct_name<T>()));
   }
 
   template <typename T, typename... Args>
