@@ -9,7 +9,9 @@
 
 #include <climits>
 #include <deque>
+#include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -85,6 +87,18 @@ class postgresql {
     res_ = PQexec(con_, sql.data());
     auto guard = guard_statment(res_);
     return PQresultStatus(res_) == PGRES_COMMAND_OK;
+  }
+
+  template <typename T>
+  bool drop_table() {
+    return execute(std::string("DROP TABLE IF EXISTS ")
+                       .append(get_short_struct_name<T>()));
+  }
+
+  template <typename T>
+  bool truncate_table() {
+    return execute(
+        std::string("TRUNCATE TABLE ").append(get_short_struct_name<T>()));
   }
 
   template <typename T, typename... Args>
@@ -787,10 +801,19 @@ class postgresql {
       std::copy(value, value + sizeof(U), std::back_inserter(temp));
       param_values.push_back(std::move(temp));
     }
-    else if constexpr (std::is_same_v<blob, U>) {
-      std::vector<char> temp = {};
-      std::copy(value.data(), value.data() + value.size(),
-                std::back_inserter(temp));
+    else if constexpr (is_blob_type_v<U>) {
+      // bytea params travel in text format; hex input keeps them binary safe
+      constexpr char hex_digits[] = "0123456789abcdef";
+      std::vector<char> temp;
+      temp.reserve(value.size() * 2 + 3);
+      temp.push_back('\\');
+      temp.push_back('x');
+      for (char ch : value) {
+        auto byte = static_cast<unsigned char>(ch);
+        temp.push_back(hex_digits[byte >> 4]);
+        temp.push_back(hex_digits[byte & 0x0f]);
+      }
+      temp.push_back('\0');
       param_values.push_back(std::move(temp));
     }
 #ifdef ORMPP_WITH_CSTRING
@@ -807,7 +830,7 @@ class postgresql {
   }
 
   template <typename T>
-  constexpr void assign(T &&value, int row, int i) {
+  void assign(T&& value, int row, int i) {
     if (PQgetisnull(res_, row, i) == 1) {
       value = {};
       return;
@@ -851,9 +874,18 @@ class postgresql {
       auto p = PQgetvalue(res_, row, i);
       memcpy(value, p, sizeof(U));
     }
-    else if constexpr (std::is_same_v<blob, U>) {
-      auto p = PQgetvalue(res_, row, i);
-      value = blob(p, p + PQgetlength(res_, row, i));
+    else if constexpr (is_blob_type_v<U>) {
+      std::size_t len = 0;
+      std::unique_ptr<unsigned char, decltype(&PQfreemem)> unescaped(
+          PQunescapeBytea(
+              reinterpret_cast<const unsigned char*>(PQgetvalue(res_, row, i)),
+              &len),
+          &PQfreemem);
+      if (!unescaped) {
+        set_last_error("failed to decode bytea value");
+        throw std::runtime_error("failed to decode bytea value");
+      }
+      value.assign(unescaped.get(), unescaped.get() + len);
     }
 #ifdef ORMPP_WITH_CSTRING
     else if constexpr (std::is_same_v<CString, U>) {

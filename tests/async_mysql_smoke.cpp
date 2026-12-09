@@ -2,6 +2,7 @@
 
 #include <asio.hpp>
 #include <cstdlib>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -113,6 +114,13 @@ struct async_blob_ex_row {
   std::string time;
 };
 YLT_REFL(async_blob_ex_row, id, bin, time)
+
+struct async_long_lob_row {
+  int id;
+  ormpp::long_text note;
+  ormpp::long_blob payload;
+};
+YLT_REFL(async_long_lob_row, id, note, payload)
 
 struct async_builder_person {
   std::string name;
@@ -567,6 +575,39 @@ asio::awaitable<void> run_async_mysql_smoke() {
                   "blob tuple size mismatch");
   }
 
+  require_async(co_await db.drop_table<async_long_lob_row>(),
+                "drop long lob table failed");
+  require_async(co_await db.create_datatable<async_long_lob_row>(),
+                "create long lob table failed");
+  {
+    ormpp::long_text note;
+    note.value.assign(7000, 'Q');
+    note.value += "?quoted";
+    ormpp::long_blob payload;
+    payload.resize(4096);
+    for (size_t i = 0; i < payload.size(); ++i) {
+      payload[i] = static_cast<char>(i % 256);
+    }
+
+    require_async(co_await db.insert(async_long_lob_row{1, note, payload}) == 1,
+                  "insert long lob row failed");
+    auto long_lob_rows = co_await db.query_s<async_long_lob_row>("id=?", 1);
+    require_async(long_lob_rows.size() == 1, "long lob row count mismatch");
+    require_async(long_lob_rows.front().note.value == note.value,
+                  "long text mismatch");
+    require_async(long_lob_rows.front().payload.size() == payload.size() &&
+                      std::memcmp(long_lob_rows.front().payload.data(),
+                                  payload.data(), payload.size()) == 0,
+                  "long blob mismatch");
+    require_async(co_await db.truncate_table<async_long_lob_row>(),
+                  "truncate long lob table failed");
+    auto remaining_rows = co_await db.query_s<async_long_lob_row>();
+    require_async(remaining_rows.empty(),
+                  "long lob table not empty after truncate");
+    require_async(co_await db.drop_table<async_long_lob_row>(),
+                  "drop long lob table failed");
+  }
+
   require_async(
       co_await db.execute("drop table if exists async_builder_person"),
       "drop builder table failed");
@@ -704,6 +745,17 @@ TEST_CASE("mysql async formats placeholders with question marks in values") {
       {std::string("2026-08-23"), std::string("123.45")});
   CHECK(std::get<0>(db_type_row).value == "2026-08-23");
   CHECK(std::get<1>(db_type_row).value == "123.45");
+
+  CHECK(to_query_arg_impl(ormpp::long_text{"a?b"}, false) == "'a?b'");
+  ormpp::long_blob long_blob_value(ormpp::blob{'x', '\0', 'y'});
+  CHECK(to_query_arg_impl(long_blob_value, false) == "0x780079");
+  auto lob_row = map_row<std::tuple<ormpp::long_text, ormpp::long_blob>>(
+      {std::string("long?text"),
+       std::string("bin\0ary", static_cast<size_t>(7))});
+  CHECK(std::get<0>(lob_row).value == "long?text");
+  REQUIRE(std::get<1>(lob_row).size() == 7);
+  CHECK(std::memcmp(std::get<1>(lob_row).data(), "bin\0ary",
+                    static_cast<size_t>(7)) == 0);
 
   using nested_tuple = std::tuple<async_person, std::string>;
   CHECK_THROWS_WITH_AS(

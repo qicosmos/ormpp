@@ -704,7 +704,7 @@ inline std::string to_query_arg_impl(const T& value,
         value ? std::string_view(value) : std::string_view{},
         no_backslash_escapes);
   }
-  else if constexpr (std::is_same_v<U, blob>) {
+  else if constexpr (is_blob_type_v<U>) {
     return blob_to_hex(value);
   }
 #ifdef ORMPP_WITH_CSTRING
@@ -893,7 +893,7 @@ inline void assign_text_value(T& value,
     std::memset(value, 0, sizeof(U));
     std::memcpy(value, text.data(), std::min(sizeof(U), text.size()));
   }
-  else if constexpr (std::is_same_v<U, blob>) {
+  else if constexpr (is_blob_type_v<U>) {
     value.assign(text.begin(), text.end());
   }
 #ifdef ORMPP_WITH_CSTRING
@@ -1232,6 +1232,20 @@ class mysql_async {
       set_last_error(e.what());
       co_return false;
     }
+  }
+
+  template <typename T>
+  awaitable<bool> drop_table() {
+    std::string sql = "DROP TABLE IF EXISTS ";
+    sql.append(get_short_struct_name<T>());
+    co_return co_await execute(sql);
+  }
+
+  template <typename T>
+  awaitable<bool> truncate_table() {
+    std::string sql = "TRUNCATE TABLE ";
+    sql.append(get_short_struct_name<T>());
+    co_return co_await execute(sql);
   }
 
   template <typename T, typename... Args>

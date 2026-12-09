@@ -20,6 +20,18 @@ namespace ormpp {
 
 using blob = std::vector<char>;
 
+// Distinct type (not an alias) so it can map to LONGBLOB instead of BLOB.
+// The constructors are required: they keep the type non-aggregate, which
+// prevents iguana from treating it as a reflectable nested struct, and they
+// allow assigning blob results into long_blob fields.
+struct long_blob : blob {
+  using blob::blob;
+
+  long_blob() = default;
+  long_blob(const blob& b) : blob(b) {}
+  long_blob(blob&& b) : blob(std::move(b)) {}
+};
+
 struct date {
   std::string value;
 
@@ -28,6 +40,17 @@ struct date {
   date(std::string v) : value(std::move(v)) {}
 
   const char *data() const noexcept { return value.data(); }
+  std::size_t size() const noexcept { return value.size(); }
+};
+
+struct long_text {
+  std::string value;
+
+  long_text() = default;
+  long_text(const char* v) : value(v) {}
+  long_text(std::string v) : value(std::move(v)) {}
+
+  const char* data() const noexcept { return value.data(); }
   std::size_t size() const noexcept { return value.size(); }
 };
 
@@ -112,9 +135,24 @@ struct is_db_text_type<timestamp> : std::true_type {};
 template <int Precision, int Scale>
 struct is_db_text_type<decimal<Precision, Scale>> : std::true_type {};
 
+template <>
+struct is_db_text_type<long_text> : std::true_type {};
+
 template <typename T>
 inline constexpr bool is_db_text_type_v =
     is_db_text_type<std::remove_cv_t<T>>::value;
+
+template <typename T>
+struct is_blob_type : std::false_type {};
+
+template <>
+struct is_blob_type<blob> : std::true_type {};
+
+template <>
+struct is_blob_type<long_blob> : std::true_type {};
+
+template <typename T>
+inline constexpr bool is_blob_type_v = is_blob_type<std::remove_cv_t<T>>::value;
 
 template <class T>
 struct identity {};
@@ -164,6 +202,9 @@ inline constexpr auto type_to_name(identity<uint64_t>) noexcept {
   return "BIGINT UNSIGNED"sv;
 }
 inline constexpr auto type_to_name(identity<blob>) noexcept { return "BLOB"sv; }
+inline constexpr auto type_to_name(identity<long_blob>) noexcept {
+  return "LONGBLOB"sv;
+}
 inline constexpr auto type_to_name(identity<date>) noexcept { return "DATE"sv; }
 inline constexpr auto type_to_name(identity<time>) noexcept { return "TIME"sv; }
 inline constexpr auto type_to_name(identity<datetime>) noexcept {
@@ -181,6 +222,7 @@ inline auto type_to_name(identity<std::string>) noexcept { return "TEXT"sv; }
 inline auto type_to_name(identity<std::string_view>) noexcept {
   return "TEXT"sv;
 }
+inline auto type_to_name(identity<long_text>) noexcept { return "LONGTEXT"sv; }
 template <size_t N>
 inline auto type_to_name(identity<std::array<char, N>>) noexcept {
   std::string s = "varchar(" + std::to_string(N) + ")";
@@ -251,6 +293,9 @@ inline constexpr auto type_to_name(identity<uint64_t>) noexcept {
   return "INTEGER"sv;
 }
 inline constexpr auto type_to_name(identity<blob>) noexcept { return "BLOB"sv; }
+inline constexpr auto type_to_name(identity<long_blob>) noexcept {
+  return "BLOB"sv;
+}
 inline constexpr auto type_to_name(identity<date>) noexcept { return "TEXT"sv; }
 inline constexpr auto type_to_name(identity<time>) noexcept { return "TEXT"sv; }
 inline constexpr auto type_to_name(identity<datetime>) noexcept {
@@ -268,6 +313,7 @@ inline auto type_to_name(identity<std::string>) noexcept { return "TEXT"sv; }
 inline auto type_to_name(identity<std::string_view>) noexcept {
   return "TEXT"sv;
 }
+inline auto type_to_name(identity<long_text>) noexcept { return "TEXT"sv; }
 template <size_t N>
 inline auto type_to_name(identity<std::array<char, N>>) noexcept {
   std::string s = "varchar(" + std::to_string(N) + ")";
@@ -313,6 +359,9 @@ inline constexpr auto type_to_name(identity<uint64_t>) noexcept {
 inline constexpr auto type_to_name(identity<blob>) noexcept {
   return "bytea"sv;
 }
+inline constexpr auto type_to_name(identity<long_blob>) noexcept {
+  return "bytea"sv;
+}
 inline constexpr auto type_to_name(identity<date>) noexcept { return "date"sv; }
 inline constexpr auto type_to_name(identity<time>) noexcept { return "time"sv; }
 inline constexpr auto type_to_name(identity<datetime>) noexcept {
@@ -330,6 +379,7 @@ inline auto type_to_name(identity<std::string>) noexcept { return "text"sv; }
 inline auto type_to_name(identity<std::string_view>) noexcept {
   return "text"sv;
 }
+inline auto type_to_name(identity<long_text>) noexcept { return "text"sv; }
 template <size_t N>
 inline auto type_to_name(identity<std::array<char, N>>) noexcept {
   std::string s = "varchar(" + std::to_string(N) + ")";

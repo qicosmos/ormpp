@@ -117,6 +117,18 @@ class mysql {
     return true;
   }
 
+  template <typename T>
+  bool drop_table() {
+    return execute(std::string("DROP TABLE IF EXISTS ")
+                       .append(get_short_struct_name<T>()));
+  }
+
+  template <typename T>
+  bool truncate_table() {
+    return execute(
+        std::string("TRUNCATE TABLE ").append(get_short_struct_name<T>()));
+  }
+
   template <typename T, typename... Args>
   int insert(const T &t, Args &&...args) {
     return insert_impl(OptType::insert, t, std::forward<Args>(args)...);
@@ -440,7 +452,7 @@ class mysql {
                         length_storage);
       }
     }
-    else if constexpr (std::is_same_v<blob, U>) {
+    else if constexpr (is_blob_type_v<U>) {
       bind_blob_param(param, value, blob_storage, length_storage);
     }
 #ifdef ORMPP_WITH_CSTRING
@@ -525,6 +537,15 @@ class mysql {
       unsigned long buffer_size = 256;
       enum_field_types buffer_type = MYSQL_TYPE_STRING;
 
+      MYSQL_FIELD* field =
+          mysql_fetch_field_direct(meta_, mysql_column_index(i));
+      if (field) {
+        if (field->type == MYSQL_TYPE_MEDIUM_BLOB ||
+            field->type == MYSQL_TYPE_LONG_BLOB) {
+          buffer_type = field->type;
+        }
+      }
+
       param_bind.buffer_type = buffer_type;
       std::vector<char> tmp(buffer_size, 0);
       mp[i] = std::move(tmp);
@@ -542,7 +563,7 @@ class mysql {
       param_bind.length = length;
       param_bind.error = error;
     }
-    else if constexpr (std::is_same_v<blob, U>) {
+    else if constexpr (is_blob_type_v<U>) {
       unsigned long buffer_size = 65536;
       enum_field_types buffer_type = MYSQL_TYPE_BLOB;
 
@@ -600,7 +621,7 @@ class mysql {
       else if constexpr (std::is_enum_v<U> || std::is_arithmetic_v<U> ||
                          std::is_same_v<std::string, U> ||
                          std::is_same_v<std::string_view, U> ||
-                         is_db_text_type_v<U> || std::is_same_v<blob, U>) {
+                         is_db_text_type_v<U> || is_blob_type_v<U>) {
         value = {};
       }
       else if constexpr (iguana::array_v<U>) {
@@ -674,7 +695,7 @@ class mysql {
       auto &vec = mp[i];
       memcpy(value.data(), vec.data(), value.size());
     }
-    else if constexpr (std::is_same_v<blob, U>) {
+    else if constexpr (is_blob_type_v<U>) {
       auto &vec = mp[i];
       if (!param_bind.length) {
         set_last_error("mysql result length is not available");

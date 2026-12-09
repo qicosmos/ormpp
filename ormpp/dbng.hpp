@@ -51,6 +51,16 @@ class dbng {
     return db_.template create_datatable<T>(std::forward<Args>(args)...);
   }
 
+  template <typename T>
+  decltype(auto) drop_table() {
+    return db_.template drop_table<T>();
+  }
+
+  template <typename T>
+  decltype(auto) truncate_table() {
+    return db_.template truncate_table<T>();
+  }
+
   template <typename T, typename... Args>
   decltype(auto) insert(const T &t, Args &&...args) {
     return db_.insert(t, std::forward<Args>(args)...);

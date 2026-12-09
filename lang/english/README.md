@@ -179,6 +179,14 @@ ormpp hides the difference of the database operation interface and provides unif
 	template<typename T, typename... Args>
 	bool create_datatable(Args&&... args);
 	
+	//drop a table (DROP TABLE IF EXISTS)
+	template <typename T>
+	bool drop_table();
+	
+	//truncate a table (TRUNCATE TABLE on MySQL/PostgreSQL, DELETE FROM on SQLite)
+	template <typename T>
+	bool truncate_table();
+	
 	//insert single record
 	template<typename T, typename... Args>
 	int insert(const T& t, Args&&... args);
@@ -298,6 +306,23 @@ create_datatable example:
 note：now just support key and not null attributes，multiple primary keys will be supported in next version。
 
 return value：bool，success return true, failure return false.
+
+For large fields use `ormpp::long_text` and `ormpp::long_blob`: they map to MySQL
+`LONGTEXT`/`LONGBLOB` (and PostgreSQL `text`/`bytea`, SQLite `TEXT`/`BLOB`),
+while `std::string`/`blob` map to `TEXT`/`BLOB` (64KB limit on MySQL).
+
+3.1 drop/truncate a datatable
+
+	template <typename T>
+	bool drop_table();
+
+	template <typename T>
+	bool truncate_table();
+
+drop_table issues `DROP TABLE IF EXISTS <table>`; truncate_table issues
+`TRUNCATE TABLE <table>` on MySQL/PostgreSQL and `DELETE FROM <table>` on
+SQLite. Both return bool and `false` with an error message on failure. The
+async MySQL driver returns `asio::awaitable<bool>` and is used with `co_await`.
 
 4.insert single record
 
